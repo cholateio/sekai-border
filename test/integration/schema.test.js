@@ -1,7 +1,7 @@
 // test/integration/schema.test.js
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { admin, anon, truncate, insertEvent } from './helpers.js';
+import { admin, anon, truncate, insertEvent, PHASE2 } from './helpers.js';
 import { ALLOWED_RANKS } from '../../src/constants.js';
 const rows = (eventId, takenAt, chapter = 0, isFinal = false, base = 1000) => ALLOWED_RANKS.map((rank, i) => ({ event_id: eventId, chapter, rank, score: base - i, taken_at: takenAt, is_final: isFinal }));
 const finals = ALLOWED_RANKS.map((rank, i) => ({ chapter: 0, rank, score: 999999 - i }));
@@ -46,13 +46,13 @@ test('snapshot upsert ignoreDuplicates + select returns only inserted rows', asy
     const { data } = await admin.from('sekai_border_rankings').select('score').eq('rank', 1); assert.equal(data[0].score, 1000);
 });
 
-test('finalize under Asia/Taipei session tz: rank > 1000 uses 3-hour buckets before the final day, hourly inside it, last observation kept; rank <= 1000 raw kept (0002 phase 1); finals kept; snapshot at aggregate_at coexists; idempotent', async () => {
+test('finalize under Asia/Taipei session tz: rank > 1000 uses 3-hour buckets before the final day, hourly inside it, last observation kept; rank <= 1000 raw kept (phase 1) or only the one at aggregate_at, outside the window (0003); finals kept; snapshot at aggregate_at coexists; idempotent', async () => {
     await insertEvent();   // aggregate_at 2026-10-19T12:59:59Z -> hourly from 2026-10-18T12:59:59Z
     for (const t of ['2026-10-12T00:07:00Z', '2026-10-12T00:37:00Z', '2026-10-12T00:57:00Z', '2026-10-12T01:02:00Z', '2026-10-12T03:11:00Z', '2026-10-18T12:30:00Z', '2026-10-18T12:59:59Z', '2026-10-19T10:05:00Z', '2026-10-19T10:50:00Z', '2026-10-19T12:30:00Z', '2026-10-19T12:59:59Z']) await ins(rows(182, t));
     const r1 = await admin.rpc('sekai_border_test_finalize_in_tz', { p_event_id: 182, p_finals: finals, p_tz: 'Asia/Taipei' });
     assert.equal(r1.error, null, r1.error?.message); assert.equal(r1.data.inserted_finals, 30); assert.equal(r1.data.deleted_snapshots, 30);
     const { data } = await admin.from('sekai_border_rankings').select('taken_at,is_final').eq('rank', 1500).order('taken_at');
-    const { count: kept } = await admin.from('sekai_border_rankings').select('*', { count: 'exact', head: true }).eq('rank', 1).eq('is_final', false); assert.equal(kept, 11);
+    const { count: kept } = await admin.from('sekai_border_rankings').select('*', { count: 'exact', head: true }).eq('rank', 1).eq('is_final', false); assert.equal(kept, PHASE2 ? 1 : 11);
     // 00:07..01:02 share the 00-03 UTC bucket; 12:30 on the 18th is just before the hourly window, 12:59:59 is inside it
     assert.deepEqual(data.filter((d) => !d.is_final).map((d) => new Date(d.taken_at).toISOString()), ['2026-10-12T01:02:00.000Z', '2026-10-12T03:11:00.000Z', '2026-10-18T12:30:00.000Z', '2026-10-18T12:59:59.000Z', '2026-10-19T10:50:00.000Z', '2026-10-19T12:59:59.000Z']);
     assert.equal(data.filter((d) => d.is_final).length, 1);

@@ -1,0 +1,32 @@
+-- supabase/migrations/0003_purge_main_dup.sql.tmpl  (spec v10 §3.3 phase 2, main board; plan 2026-12-04-phase2-0003)
+-- Render: node scripts/render-sql.js <this> <schema> --set purge_event_ids=<reviewed ids>. The allowlist is reviewed per event
+-- (positive phase-1 finalize record) and copied verbatim; it is never derived at apply time.
+-- One DO statement on purpose: a single statement is atomic whatever transaction handling the runner applies, so the purge
+-- and the wrapper switch commit together or not at all. Not re-runnable: after the purge, purge_dup's verification fails.
+do $do$
+begin
+    perform {{schema}}.sekai_border_purge_dup(array[{{purge_event_ids}}]::integer[], 0, 0);
+
+    execute $ddl$
+create or replace function {{schema}}.sekai_border_finalize(p_event_id integer, p_finals jsonb) returns jsonb
+language plpgsql security definer set search_path = {{schema}}, pg_temp as $fn$
+declare fin timestamptz; ev_found boolean;
+begin
+    -- finalize_core writes series with ON CONFLICT DO NOTHING and then deletes the chapter 0 raw rows, so a series row that
+    -- already exists for an unfinalized event would be kept unverified while the data it should represent is purged.
+    -- SHARE ROW EXCLUSIVE conflicts with every other writer's ROW EXCLUSIVE: no series row can appear between this check
+    -- and the core's insert. Lock order = event row, then series table, the same order as put_series (codex phase-A r2:
+    -- the reverse order deadlocks with it).
+    select finalized_at into fin from sekai_border_events where id = p_event_id for update;
+    ev_found := found;
+    lock table sekai_border_series in share row exclusive mode;
+    if ev_found and fin is null and exists (select 1 from sekai_border_series s where s.event_id = p_event_id and s.chapter = 0) then
+        raise exception 'event % already has chapter 0 series rows before finalization', p_event_id;
+    end if;
+    return sekai_border_finalize_core(p_event_id, p_finals, 0);
+end $fn$
+$ddl$;
+
+    execute 'revoke all on function {{schema}}.sekai_border_finalize(integer, jsonb) from public, anon, authenticated';
+    execute 'grant execute on function {{schema}}.sekai_border_finalize(integer, jsonb) to service_role';
+end $do$;

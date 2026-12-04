@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { admin, anon, truncate, insertEvent, insertRows, finalsFor, rpc, RANKS_LE_1000 } from './helpers.js';
+import { admin, anon, truncate, insertEvent, insertRows, finalsFor, rpc, RANKS_LE_1000, PHASE2, finalizePhase1, snapshots } from './helpers.js';
 import { ALLOWED_RANKS } from '../../src/constants.js';
 import { buildSeries } from '../../src/forecast/series.js';
 import { makeDb } from '../../src/db.js';
@@ -12,13 +12,6 @@ const WL = { id: 179, name: 'wl', start_at: '2026-09-06T12:00:00Z', aggregate_at
     chapters: [{ chapter: 1, chapter_id: 17901, character_id: 23, start_at: '2026-09-06T12:00:00Z', aggregate_at: '2026-09-08T11:59:59Z', ranking_announce_at: '2026-09-08T12:09:59Z' },
                { chapter: 2, chapter_id: 17902, character_id: 21, start_at: '2026-09-08T12:00:00Z', aggregate_at: '2026-09-10T11:59:59Z', ranking_announce_at: '2026-09-10T12:09:59Z' }] };
 const WL_RANKS = ALLOWED_RANKS.filter((r) => r !== 1500 && r !== 2500);
-// 5-minute snapshots for ranks over [from, to), optionally skipping a set of whole hours (gaps)
-function snapshots(eventId, chapter, ranks, from, to, { skipHours = [], base = 1000 } = {}) {
-    const out = []; for (let t = T(from).getTime(), k = 0; t < T(to).getTime(); t += 300000, k++) {
-        if (skipHours.includes(new Date(t).toISOString().slice(0, 13))) continue;
-        for (const rank of ranks) out.push({ event_id: eventId, chapter, rank, score: base * (1 + ranks.indexOf(rank)) + k, taken_at: new Date(t).toISOString(), is_final: false });
-    } return out;
-}
 test.beforeEach(truncate);
 
 test('A5: SQL series_rows equals buildSeries for :59:59 end, whole-hour end, gaps, absent rank, unaligned start, chapter window', async () => {
@@ -44,7 +37,7 @@ test('A5: SQL series_rows equals buildSeries for :59:59 end, whole-hour end, gap
     assert.deepEqual(sqlc[0].scores, buildSeries(ch, T('2026-09-06T12:00:00Z'), T('2026-09-08T11:59:59Z')).get(1).scores);
 });
 
-test('A6 phase 1: finalize writes series, keeps rank <= 1000 raw rows, compacts rank > 1000; series failure rolls everything back', async () => {
+test('A6 phase 1: finalize writes series, keeps rank <= 1000 raw rows, compacts rank > 1000; series failure rolls everything back', { skip: PHASE2 && 'phase-1 wrapper replaced by 0003 (phase2.test.js)' }, async () => {
     await insertEvent({ id: 182, start_at: '2026-10-11T07:00:00Z', aggregate_at: '2026-10-13T06:59:59Z', ranking_announce_at: '2026-10-13T07:09:59Z' });
     const rows = snapshots(182, 0, ALLOWED_RANKS, '2026-10-11T07:00:00Z', '2026-10-13T07:00:00Z');   // 48 h x 12 x 30 = 17,280
     await insertRows(rows);
@@ -70,8 +63,8 @@ test('A6 phase 2 guard: purge_dup verifies then deletes listed events only; tamp
     await insertEvent({ id: 182, start_at: '2026-10-11T07:00:00Z', aggregate_at: '2026-10-11T12:59:59Z', ranking_announce_at: '2026-10-11T13:09:59Z' });
     await insertEvent({ id: 183, start_at: '2026-10-12T07:00:00Z', aggregate_at: '2026-10-12T12:59:59Z', ranking_announce_at: '2026-10-12T13:09:59Z' });
     await insertRows([...snapshots(182, 0, ALLOWED_RANKS, '2026-10-11T07:00:00Z', '2026-10-11T13:00:00Z'), ...snapshots(183, 0, ALLOWED_RANKS, '2026-10-12T07:00:00Z', '2026-10-12T13:00:00Z')]);
-    await rpc('sekai_border_finalize', { p_event_id: 182, p_finals: finalsFor(0, ALLOWED_RANKS) });
-    await rpc('sekai_border_finalize', { p_event_id: 183, p_finals: finalsFor(0, ALLOWED_RANKS) });
+    await finalizePhase1(182, finalsFor(0, ALLOWED_RANKS));
+    await finalizePhase1(183, finalsFor(0, ALLOWED_RANKS));
     const raw = async (id) => (await admin.from('sekai_border_rankings').select('*', { count: 'exact', head: true }).eq('event_id', id).eq('is_final', false).lte('rank', 1000)).count;
     assert.equal(await raw(182), 24 * 72); assert.equal(await raw(183), 24 * 72);
     const good = (await admin.from('sekai_border_series').select('scores').eq('event_id', 182).eq('chapter', 0).eq('rank', 1).single()).data.scores;
@@ -180,7 +173,7 @@ test('put_series (spec §9 step 3): only finalized events; null-only updates; ag
     const row = (rank, scores) => ({ chapter: 0, rank, start_at: '2026-10-11T07:00:00Z', scores });
     const notFinal = await admin.rpc('sekai_border_put_series', { p_event_id: 182, p_rows: [row(1, full.get(1).scores)] }); assert.match(notFinal.error?.message ?? '', /not finalized/);
     // emulate a database finalized under the sub-project-1 rule: finalize (phase 1 keeps rank <= 1000 raw), drop the series it wrote, compact rank <= 1000 by the exact 0001 rule
-    await rpc('sekai_border_finalize', { p_event_id: 182, p_finals: finalsFor(0, ALLOWED_RANKS) });
+    await finalizePhase1(182, finalsFor(0, ALLOWED_RANKS));
     await admin.from('sekai_border_series').delete().eq('event_id', 182);
     const keep = compactLegacy(rows.filter((r) => r.rank <= 1000), '2026-10-12T12:59:59Z');
     for (const rank of [1, 1000]) { const drop = rows.filter((r) => r.rank === rank && !keep.has(`0:${rank}:${r.taken_at}`)).map((r) => r.taken_at); const { error } = await admin.from('sekai_border_rankings').delete().eq('event_id', 182).eq('rank', rank).eq('is_final', false).in('taken_at', drop); if (error) throw new Error(error.message); }
@@ -214,7 +207,7 @@ test('put_series rejects an existing row whose start_at or length does not match
     await insertEvent({ id: 182, start_at: '2026-10-11T07:00:00Z', aggregate_at: '2026-10-11T12:59:59Z', ranking_announce_at: '2026-10-11T13:09:59Z' });
     const rows = snapshots(182, 0, [1], '2026-10-11T07:00:00Z', '2026-10-11T13:00:00Z');
     await insertRows(rows);
-    await rpc('sekai_border_finalize', { p_event_id: 182, p_finals: finalsFor(0, ALLOWED_RANKS) });
+    await finalizePhase1(182, finalsFor(0, ALLOWED_RANKS));
     const good = buildSeries(rows, T('2026-10-11T07:00:00Z'), T('2026-10-11T12:59:59Z')).get(1).scores;
     const row = { chapter: 0, rank: 1, start_at: '2026-10-11T07:00:00Z', scores: good };
     await admin.from('sekai_border_series').update({ start_at: '2026-10-11T08:00:00Z' }).eq('event_id', 182).eq('rank', 1);
@@ -273,7 +266,7 @@ test('put_forecasts: infinite computed_at and malformed paths (missing quantile 
 test('purge_dup: NULL, reversed or out-of-range chapter bounds and a NULL id list raise without touching anything (codex phase-A review r3)', async () => {
     await insertEvent({ id: 182, start_at: '2026-10-11T07:00:00Z', aggregate_at: '2026-10-11T12:59:59Z', ranking_announce_at: '2026-10-11T13:09:59Z' });
     await insertRows(snapshots(182, 0, ALLOWED_RANKS, '2026-10-11T07:00:00Z', '2026-10-11T13:00:00Z'));
-    await rpc('sekai_border_finalize', { p_event_id: 182, p_finals: finalsFor(0, ALLOWED_RANKS) });
+    await finalizePhase1(182, finalsFor(0, ALLOWED_RANKS));
     for (const [ids, lo, hi] of [[[182], null, 0], [[182], 0, null], [[182], 1, 0], [[182], -1, 0], [[182], 0, 7], [null, 0, 0]]) {
         const r = await admin.rpc('sekai_border_purge_dup', { p_event_ids: ids, p_chapter_lo: lo, p_chapter_hi: hi }); assert.match(r.error?.message ?? '', /bounds|must not be null/, JSON.stringify([ids, lo, hi]));
     }
@@ -283,7 +276,7 @@ test('purge_dup: NULL, reversed or out-of-range chapter bounds and a NULL id lis
 test('purge_dup: an empty id list or an event with no chapter in range fails instead of a silent no-op (codex phase-A review r4)', async () => {
     await insertEvent({ id: 182, start_at: '2026-10-11T07:00:00Z', aggregate_at: '2026-10-11T12:59:59Z', ranking_announce_at: '2026-10-11T13:09:59Z' });
     await insertRows(snapshots(182, 0, ALLOWED_RANKS, '2026-10-11T07:00:00Z', '2026-10-11T13:00:00Z'));
-    await rpc('sekai_border_finalize', { p_event_id: 182, p_finals: finalsFor(0, ALLOWED_RANKS) });
+    await finalizePhase1(182, finalsFor(0, ALLOWED_RANKS));
     const empty = await admin.rpc('sekai_border_purge_dup', { p_event_ids: [], p_chapter_lo: 0, p_chapter_hi: 0 }); assert.match(empty.error?.message ?? '', /empty/);
     const noCh = await admin.rpc('sekai_border_purge_dup', { p_event_ids: [182], p_chapter_lo: 1, p_chapter_hi: 6 }); assert.match(noCh.error?.message ?? '', /no chapter/);
     const { count: raw } = await admin.from('sekai_border_rankings').select('*', { count: 'exact', head: true }).eq('event_id', 182).eq('is_final', false).lte('rank', 1000); assert.equal(raw, 24 * 72);

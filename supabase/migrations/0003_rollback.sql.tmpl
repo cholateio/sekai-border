@@ -1,0 +1,7 @@
+-- supabase/migrations/0003_rollback.sql.tmpl  (idempotent; restores the phase-1 wrapper of 0002, lines 158-160)
+-- Only future finalizations keep their rank <= 1000 raw rows again. Rows already purged by 0003 come back only from the
+-- pre-purge backups (.superpowers/rollout/restore-raw.md).
+create or replace function {{schema}}.sekai_border_finalize(p_event_id integer, p_finals jsonb) returns jsonb
+language sql security definer set search_path = {{schema}}, pg_temp as $$ select {{schema}}.sekai_border_finalize_core(p_event_id, p_finals, -1) $$;
+revoke all on function {{schema}}.sekai_border_finalize(integer, jsonb) from public, anon, authenticated;
+grant execute on function {{schema}}.sekai_border_finalize(integer, jsonb) to service_role;

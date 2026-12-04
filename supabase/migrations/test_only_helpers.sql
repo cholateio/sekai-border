@@ -98,6 +98,20 @@ create or replace function test.sekai_border_test_privileges2() returns jsonb la
            from unnest(array['sekai_border_put_forecasts(integer, timestamptz, jsonb)', 'sekai_border_put_series(integer, jsonb)', 'sekai_border_finalize_core(integer, jsonb, integer)', 'sekai_border_purge_dup(integer[], integer, integer)', 'sekai_border_series_verify(integer, integer)']) f
            where to_regprocedure('test.'||f) is not null)
   ) $$;
+-- 0003 lock order: put_series' order (event row FOR UPDATE, then a series write) with a pause in between (codex phase-A r2)
+create or replace function test.sekai_border_test_event_lock_then_series(p_event_id int, p_seconds numeric) returns void language plpgsql security definer set search_path = test as $$
+begin
+    perform 1 from test.sekai_border_events where id = p_event_id for update;
+    perform pg_sleep(p_seconds);
+    insert into test.sekai_border_series (event_id, chapter, rank, start_at, scores) values (p_event_id, 1, 1, '2026-01-01T00:00:00Z', '{1}');
+end $$;
+-- 0003 guard race: commit a chapter 0 series row for an unfinalized event only after p_seconds (plan 2026-12-04-phase2-0003)
+create or replace function test.sekai_border_test_insert_series_and_sleep(p_event_id int, p_seconds numeric) returns void language plpgsql security definer set search_path = test as $$
+begin
+    insert into test.sekai_border_series (event_id, chapter, rank, start_at, scores)
+    select p_event_id, 0, 1, to_timestamp(floor(extract(epoch from start_at) / 3600) * 3600), '{1}' from test.sekai_border_events where id = p_event_id;
+    perform pg_sleep(p_seconds);
+end $$;
 do $$ declare f record; begin
   for f in select p.oid::regprocedure as sig from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'test' and p.proname like 'sekai_border_test_%' loop
     execute format('revoke all on function %s from public, anon, authenticated', f.sig);
