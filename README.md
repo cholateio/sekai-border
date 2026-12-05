@@ -15,6 +15,7 @@ Supabase 兩張表、兩個 view（`supabase/migrations/0001_sekai_border.sql.tm
 | `sekai_border_events` | 每期活動一列：名稱、起訖時間、型態、團體、加成角色、WL 章節、`finalized_at` |
 | `sekai_border_rankings` | `(event_id, chapter, rank, taken_at, is_final)`：chapter 0 = 主榜，1..6 = WL 章節；`is_final` 是最終榜線 |
 | `sekai_border_series` / `sekai_border_model` / `sekai_border_forecasts` | 子專案 2（`0002_forecast.sql.tmpl`）：前 1000 名每小時序列（結算時寫入）、訓練參數（固定 1 列）、當期每條線的終線 P10/P50/P90 與路徑（每輪覆寫；anon 只能讀這張） |
+| `sekai_border_top100` | 前百名快照（`0005_top100.sql.tmpl`）：固定單列，每輪覆寫（新 slot 才覆寫），存名次／分數／近 1 小時時速／顯示名稱，供網站的對戰矩陣使用。只有 service role 可讀寫；資料來自每輪本來就會抓的 top100，不增加上游請求。 |
 | RPC `sekai_border_put_forecasts` / `sekai_border_put_series` | 預測寫入（表鎖 NOWAIT、單調、上限 120 列）；已結算活動補序列（只填 NULL、與 DB 快照一致才提交） |
 | `sekai_border_current_report` / `sekai_border_daily_report` | 與舊 view `view_all_ranking_report` / `view_day_ranking_report` 同欄位同型別的相容 view，給網站現有查詢用 |
 
@@ -98,6 +99,8 @@ GCP：Cloud Run `sekai-border`（專案 `sekai-archive`，region `asia-east1`，
 凍結舊表（`0001d_legacy_freeze`），切流量，再搬舊資料；觀察期至少跨過一次活動更替，回滾用 `sekai_border_export_to_legacy` 把新表的快照補回舊表。
 
 子專案 2 上線紀錄：0002 於 2026-10-17T14:03Z 套用 public，revision `sekai-border-00016-jub` 自 14:14Z 起 100% 流量（回滾點 `sekai-border-00014-cew`＋`0002_rollback.sql.tmpl`）；第 182 期 2026-10-19T13:25Z 以階段一結算並自動重訓。
+
+前百名快照上線紀錄：0005 於 2026-12-05 套用 public，revision `sekai-border-00018-mom` 自 2026-12-05T17:2xZ 起 100% 流量（回滾點 `sekai-border-00016-jub`＋`0005_rollback.sql.tmpl`）。
 
 ## 檔案
 
