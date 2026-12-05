@@ -186,3 +186,10 @@ test('validateTop100: not an array / empty / over 100 / rank gap / bad score / s
         [t100((r, i) => (i === 5 ? { ...r, rank: 9 } : r)), 'rank_seq'], [t100((r, i) => (i === 5 ? { ...r, score: 1.5 } : r)), 'score'], [t100((r, i) => (i === 5 ? { ...r, score: 2000000 } : r)), 'score_order']];
     for (const [input, code] of cases) assert.throws(() => validateTop100(input), (e) => e.phase === 'top100' && e.code === code && !JSON.stringify(e.detail).includes('n1'), code);
 });
+
+test('validateTop100: a lone surrogate in a name is replaced so the stored JSON stays valid', () => {
+    const rows = Array.from({ length: 3 }, (_, i) => ({ rank: i + 1, score: 100 - i, name: i === 0 ? 'a\ud83d' : 'p', last_1h_stats: { speed: 1 } }));
+    const out = validateTop100({ player_top_100_rankings: rows });
+    assert.equal(out[0].name, 'a�');
+    assert.equal(out[0].name.isWellFormed(), true);
+});

@@ -54,7 +54,8 @@ export function validateLive(top100, border) {
 // Current top-100 board for sekai_border_top100: rank, score, last-1h speed, display name. Nothing else leaves this
 // function (no user id, card, profile). Names are data for the site's matrix only: never log them.
 const NAME_MAX = 32;
-const cleanName = (v) => (typeof v === 'string' ? [...v.replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]/g, '').trim()].slice(0, NAME_MAX).join('') : '');
+// toWellFormed: a lone surrogate would make Postgres reject the whole jsonb write.
+const cleanName = (v) => (typeof v === 'string' ? [...v.toWellFormed().replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]/g, '').trim()].slice(0, NAME_MAX).join('') : '');
 export function validateTop100(top100) {
     const list = top100?.player_top_100_rankings;
     const bad = (code) => new UpstreamError('top100', code, safeDetail(top100));
