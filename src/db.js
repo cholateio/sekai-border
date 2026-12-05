@@ -36,6 +36,14 @@ export function makeDb(client) {
             return chk('train-write', await upd()).length > 0;
         },
         async putForecasts(eventId, computedAt, rows, signal) { return chk('forecast-write', await sig(client.rpc('sekai_border_put_forecasts', { p_event_id: eventId, p_computed_at: computedAt.toISOString(), p_rows: rows }), signal)); },
+        // One row, newest slot wins: a slower or retried round must not overwrite a newer snapshot (same shape as saveModel).
+        async putTop100(eventId, slot, players) {
+            const at = slot.toISOString(), row = { id: 1, event_id: eventId, taken_at: at, players };
+            const upd = () => client.from('sekai_border_top100').update(row).eq('id', 1).lt('taken_at', at).select('id');
+            if (chk('top100-write', await upd()).length) return true;
+            if (chk('top100-write', await client.from('sekai_border_top100').upsert(row, { onConflict: 'id', ignoreDuplicates: true }).select('id')).length) return true;
+            return chk('top100-write', await upd()).length > 0;
+        },
         async putSeries(eventId, rows) { return chk('series-write', await client.rpc('sekai_border_put_series', { p_event_id: eventId, p_rows: rows })); },
         async loadFinalizedEvents(signal) { return (await pageAll('train-read', () => ev().select('*').not('finalized_at', 'is', null).order('start_at').order('id'), signal)).map(toDates); },
         async loadFinals(signal) { return pageAll('train-read', () => rk().select('event_id,chapter,rank,score').eq('is_final', true).order('event_id').order('chapter').order('rank'), signal); },

@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { validateLive, validateWl, validateFinal, validateEventListEntry, chaptersFromList, safeDetail } from '../src/validate.js';
+import { validateLive, validateWl, validateTop100, validateFinal, validateEventListEntry, chaptersFromList, safeDetail } from '../src/validate.js';
 import { ALLOWED_RANKS, TOP_TARGET, BORDER_TARGET, FINAL_OPTIONAL } from '../src/constants.js';
 import { UpstreamError } from '../src/errors.js';
 
@@ -168,4 +168,21 @@ test('validateWl: shape errors, character/event mismatch, missing active chapter
 test('validateWl: 1500/2500 present and consistent are kept (30 rows)', () => {
     const l = live(); l.border[0].player_border_rankings.push({ rank: 1500, score: 5000 * 100 - 1500 }, { rank: 2500, score: 5000 * 100 - 2500 });
     assert.equal(validateWl({ ...l, eventId: 179, slot: SLOT, chapters: WL_CH }).length, 30);
+});
+
+const t100 = (over = (r) => r) => ({ player_top_100_rankings: Array.from({ length: 100 }, (_, i) => over({ rank: i + 1, score: 1000000 - i * 10, name: `n${i + 1}`, last_1h_stats: { speed: 1234.6 }, last_player_info: { profile: { word: 'x' } } }, i)) });
+test('validateTop100: keeps only rank/score/speed/name; speed rounded; recorded fixture (no name/speed) -> empty name, null speed', () => {
+    const out = validateTop100(t100());
+    assert.equal(out.length, 100); assert.deepEqual(out[0], { rank: 1, score: 1000000, speed: 1235, name: 'n1' });
+    const fxOut = validateTop100(fx('live-top100')); assert.equal(fxOut.length, 100); assert.deepEqual(Object.keys(fxOut[0]), ['rank', 'score', 'speed', 'name']); assert.equal(fxOut[0].speed, null); assert.equal(fxOut[0].name, '');
+});
+test('validateTop100: name is cleaned (non-string -> empty, control chars stripped, 32 code points max); bad speed -> null', () => {
+    const out = validateTop100(t100((r, i) => (i === 0 ? { ...r, name: 42, last_1h_stats: null } : i === 1 ? { ...r, name: ' a\u0000b\n\u2028c ', last_1h_stats: { speed: -5 } } : i === 2 ? { ...r, name: '😀'.repeat(40), last_1h_stats: { speed: 'fast' } } : r)));
+    assert.deepEqual([out[0].name, out[0].speed], ['', null]); assert.deepEqual([out[1].name, out[1].speed], ['abc', null]);
+    assert.equal([...out[2].name].length, 32); assert.equal(out[2].speed, null);
+});
+test('validateTop100: not an array / empty / over 100 / rank gap / bad score / score increasing -> UpstreamError(top100) with no player fields in detail', () => {
+    const cases = [[{}, 'shape'], [{ player_top_100_rankings: [] }, 'shape'], [{ player_top_100_rankings: [...t100().player_top_100_rankings, { rank: 101, score: 1 }] }, 'shape'],
+        [t100((r, i) => (i === 5 ? { ...r, rank: 9 } : r)), 'rank_seq'], [t100((r, i) => (i === 5 ? { ...r, score: 1.5 } : r)), 'score'], [t100((r, i) => (i === 5 ? { ...r, score: 2000000 } : r)), 'score_order']];
+    for (const [input, code] of cases) assert.throws(() => validateTop100(input), (e) => e.phase === 'top100' && e.code === code && !JSON.stringify(e.detail).includes('n1'), code);
 });

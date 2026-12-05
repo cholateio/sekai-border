@@ -1,0 +1,2 @@
+-- Rollback of 0005. Deploy a crawler revision without putTop100 first, or its isolated write just logs an error each round.
+drop table if exists {{schema}}.sekai_border_top100;

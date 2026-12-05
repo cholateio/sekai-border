@@ -7,7 +7,7 @@ for (const k of ['SUPABASE_URL', 'SUPABASE_SERVICE_ROLE_KEY', 'SUPABASE_ANON_KEY
 export const admin = createClient(process.env.SUPABASE_URL, process.env.SUPABASE_SERVICE_ROLE_KEY, { db: { schema: SCHEMA } });
 export const anon = createClient(process.env.SUPABASE_URL, process.env.SUPABASE_ANON_KEY, { db: { schema: SCHEMA } });
 export async function truncate() {
-    for (const [t, c] of [['sekai_border_forecasts', 'event_id'], ['sekai_border_series', 'event_id'], ['sekai_border_rankings', 'event_id'], ['sekai_border_events', 'id']]) { const { error } = await admin.from(t).delete().gte(c, 0); if (error) throw new Error(error.message); }
+    for (const [t, c] of [['sekai_border_top100', 'event_id'], ['sekai_border_forecasts', 'event_id'], ['sekai_border_series', 'event_id'], ['sekai_border_rankings', 'event_id'], ['sekai_border_events', 'id']]) { const { error } = await admin.from(t).delete().gte(c, 0); if (error) throw new Error(error.message); }
     const { error } = await admin.from('sekai_border_model').delete().eq('id', 1); if (error) throw new Error(error.message);
 }
 export async function insertEvent(over = {}) {

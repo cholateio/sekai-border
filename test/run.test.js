@@ -42,6 +42,7 @@ function fakeDb(state = {}) {
         updateMetadata: async (id, patch) => { fail('metadata'); Object.assign(s.events.find((e) => e.id === id), patch); },
         loadModel: async () => { fail('forecast-read'); return s.model ?? null; },
         loadSlots: async (eventId, slots) => { fail('forecast-read'); return s.slotRows ?? []; },
+        putTop100: async (eventId, slot, players) => { fail('top100-write'); s.top100 = { eventId, slot: slot.toISOString(), players }; s.top100Puts = (s.top100Puts ?? 0) + 1; return true; },
         putForecasts: async (eventId, computedAt, rows) => { fail('forecast-write'); s.puts = (s.puts ?? 0) + 1; return s.putResult ?? { written: true, upserted: rows.length, deleted: 0 }; },
         loadFinalizedEvents: async () => { fail('train-read'); return s.events.filter((e) => e.finalized_at); },
         loadFinals: async () => { fail('train-read'); return []; }, loadSeries: async () => [], loadCompacted: async () => [],
@@ -234,4 +235,31 @@ test('training runs only after a successful finalize; a training failure is logg
     const logs = []; const orig = console.error; console.error = (l) => logs.push(l);
     try { const r = await run(db2, ff, '2026-10-15T01:40:00Z'); assert.equal(r.status, 200); assert.ok(r.body.trained.error); } finally { console.error = orig; }
     assert.ok(logs.some((l) => l.includes('train failed')));
+});
+
+// top-100 snapshot (sekai-archive spec 2026-12-05 §3): one isolated write per current round, from the same upstream response
+const namedTop100 = () => { const t = fx('live-top100'); t.player_top_100_rankings = t.player_top_100_rankings.map((r) => ({ ...r, name: `P${r.rank}`, last_1h_stats: { speed: r.rank * 1000.4 }, last_player_info: { profile: { id: 42, word: 'secret' } } })); return t; };
+test('top100: current round writes one snapshot of rank/score/speed/name only; HTTP still exactly 2', async () => {
+    const ff = fakeFetch({ liveTop100: () => json(namedTop100()) }); const db = fakeDb({ events: [liveEvent()] });
+    const r = await run(db, ff, '2026-10-15T00:03:00Z');
+    assert.equal(r.status, 200); assert.equal(r.body.top100, 100); assert.equal(db.s.top100Puts, 1);
+    assert.equal(db.s.top100.slot, '2026-10-15T00:00:00.000Z'); assert.equal(db.s.top100.eventId, r.body.event_id);
+    assert.deepEqual(db.s.top100.players[1], { rank: 2, score: fx('live-top100').player_top_100_rankings[1].score, speed: 2001, name: 'P2' });
+    assert.deepEqual(ff.counts, { top100: 1, border: 1, list: 0, finalBorder: 0, finalTop100: 0, master: 0 });
+});
+test('top100: write failure and shape failure are isolated: main board written, status 200, error code only (no player fields in logs)', async () => {
+    for (const [db, over, code] of [
+        [fakeDb({ events: [liveEvent()], failAt: 'top100-write' }), { liveTop100: () => json(namedTop100()) }, 'top100-write'],
+        [fakeDb({ events: [liveEvent()] }), { liveTop100: () => { const t = namedTop100(); t.player_top_100_rankings[10].rank = 12; return json(t); } }, 'rank_seq'],
+    ]) {
+        const ff = fakeFetch(over); const logs = []; const orig = console.error; console.error = (l) => logs.push(l);
+        let r; try { r = await run(db, ff, '2026-10-15T00:03:00Z'); } finally { console.error = orig; }
+        assert.equal(r.status, 200); assert.equal(r.body.inserted, 30); assert.deepEqual(r.body.top100, { error: code }); assert.ok(r.body.forecast);
+        assert.ok(logs.some((l) => l.includes('top100 snapshot failed')), logs.join('\n'));
+        assert.ok(!logs.join('\n').includes('P1') && !logs.join('\n').includes('secret'));
+    }
+});
+test('top100: frozen branch writes no snapshot', async () => {
+    const ff = fakeFetch({ liveTop100: () => json(namedTop100()) }); const db = fakeDb({ events: [liveEvent()] });
+    const r = await run(db, ff, '2026-10-19T13:05:00Z'); assert.equal(r.body.branch, 'frozen'); assert.equal(r.body.top100, null); assert.equal(db.s.top100Puts, undefined);
 });

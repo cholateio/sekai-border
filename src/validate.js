@@ -51,6 +51,23 @@ export function validateLive(top100, border) {
     return { event: a, rows: rows.map((r) => ({ chapter: 0, ...r })), wlRaw: { border: border?.world_link_border_rankings, top100: top100?.world_link_top_100_rankings } };
 }
 
+// Current top-100 board for sekai_border_top100: rank, score, last-1h speed, display name. Nothing else leaves this
+// function (no user id, card, profile). Names are data for the site's matrix only: never log them.
+const NAME_MAX = 32;
+const cleanName = (v) => (typeof v === 'string' ? [...v.replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]/g, '').trim()].slice(0, NAME_MAX).join('') : '');
+export function validateTop100(top100) {
+    const list = top100?.player_top_100_rankings;
+    const bad = (code) => new UpstreamError('top100', code, safeDetail(top100));
+    if (!Array.isArray(list) || list.length === 0 || list.length > 100) throw bad('shape');
+    return list.map((r, i) => {
+        if (r?.rank !== i + 1) throw bad('rank_seq');
+        if (!Number.isInteger(r.score) || r.score < 0) throw bad('score');
+        if (i > 0 && r.score > list[i - 1].score) throw bad('score_order');
+        const v = r.last_1h_stats?.speed;
+        return { rank: r.rank, score: r.score, speed: Number.isFinite(v) && v >= 0 ? Math.round(v) : null, name: cleanName(r.name) };
+    });
+}
+
 // Live WL chapter rows for the chapters active at `slot` (spec §3.1). Trusted chapter definitions come from the caller;
 // element times from upstream are ignored. Each endpoint's element carries only its own ranking array.
 export function validateWl({ border, top100, eventId, slot, chapters }) {

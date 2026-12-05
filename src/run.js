@@ -1,6 +1,6 @@
 // src/run.js
 // One scheduler round (spec §4). Pure decisions come from state.js; effects go through db/upstream.
-import { validateLive, validateWl, validateEventListEntry, chaptersFromList } from './validate.js';
+import { validateLive, validateWl, validateTop100, validateEventListEntry, chaptersFromList } from './validate.js';
 import { decide, slotOf } from './state.js';
 import { finalizePending } from './finalize.js';
 import { repairOne } from './metadata.js';
@@ -13,8 +13,8 @@ export async function runOnce({ db, upstream, now = new Date(), cache = metaCach
     const slot = slotOf(now);
     const partial = { inserted: 0, wl_inserted: 0, finalized: [], finalize_deferred: [], finalize_failed: [] };
     const error = (phase, code, event_id = null) => ({ status: 500, body: { slot: slot.toISOString(), branch: 'error', phase, error_code: code, event_id, partial } });
-    let live, rows, wlRaw;
-    try { const { top100, border } = await upstream.live(); ({ event: live, rows, wlRaw } = validateLive(top100, border)); }
+    let live, rows, wlRaw, top100Raw;
+    try { const { top100, border } = await upstream.live(); ({ event: live, rows, wlRaw } = validateLive(top100, border)); top100Raw = top100; }
     catch (e) { log('error', 'live failed', { phase: e.phase, code: e.code, ...(e.detail ?? {}) }); return error(e.phase ?? 'fetch', e.code ?? 'unknown'); }
 
     let known, startedLatest, listEntry = null, chapters = [];
@@ -39,6 +39,13 @@ export async function runOnce({ db, upstream, now = new Date(), cache = metaCach
         } catch (e) { log('error', 'wl ingest failed', { phase: e.phase ?? 'wl-write', code: e.code ?? e.message, ...(e.detail ?? {}) }); }
     }
 
+    // top-100 snapshot for the site: same upstream response as the main board, isolated like WL (never a 500, never a new request)
+    let top100 = null;
+    if (d.branch === 'current') {
+        try { const players = validateTop100(top100Raw); top100 = (await db.putTop100(live.id, slot, players)) ? players.length : 0; }
+        catch (e) { const code = e.code ?? e.phase ?? 'unknown'; log('error', 'top100 snapshot failed', { phase: e.phase ?? 'top100-write', code, ...(e.detail ?? {}) }); top100 = { error: code }; }
+    }
+
     let fin; try { fin = await finalizePending({ db, upstream, now }); } catch (e) { return error('finalize-scan', e.message, live.id); }
     Object.assign(partial, { finalized: fin.finalized, finalize_deferred: fin.deferred, finalize_failed: fin.failed });
     // forecasting and training are isolated: any failure is logged and reported in the body, never a 500 (spec R2, §6)
@@ -50,7 +57,7 @@ export async function runOnce({ db, upstream, now = new Date(), cache = metaCach
     if (fin.finalized.length) { try { trained = await trainRound({ db, now, log }); } catch (e) { log('error', 'train failed', { code: e.message }); trained = { error: e.message }; } }
     let repaired = null; try { ({ repaired } = await repairOne({ db, upstream, now, cache })); } catch (e) { return error('metadata', e.message, live.id); }
 
-    const body = { slot: slot.toISOString(), event_id: live.id, branch: d.branch, inserted: partial.inserted, wl_inserted: partial.wl_inserted, finalized: fin.finalized, finalize_deferred: fin.deferred, finalize_failed: fin.failed, metadata_repaired: repaired, forecast, trained };
+    const body = { slot: slot.toISOString(), event_id: live.id, branch: d.branch, inserted: partial.inserted, wl_inserted: partial.wl_inserted, finalized: fin.finalized, finalize_deferred: fin.deferred, finalize_failed: fin.failed, metadata_repaired: repaired, forecast, trained, top100 };
     log(fin.failed.length ? 'error' : 'info', 'round', body);
     return { status: fin.failed.length ? 500 : 200, body };
 }

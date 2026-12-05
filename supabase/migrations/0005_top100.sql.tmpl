@@ -1,0 +1,11 @@
+-- 0005: current top-100 snapshot for the site's battle matrix (sekai-archive spec 2026-12-05 §3).
+-- Exactly one row, overwritten every round: no history, no growth. Not readable by anon/authenticated (player names).
+create table if not exists {{schema}}.sekai_border_top100 (
+    id smallint primary key check (id = 1),
+    event_id integer not null references {{schema}}.sekai_border_events(id),
+    taken_at timestamptz not null,
+    players jsonb not null check (jsonb_typeof(players) = 'array' and jsonb_array_length(players) <= 100)
+);
+alter table {{schema}}.sekai_border_top100 enable row level security;
+revoke all on {{schema}}.sekai_border_top100 from public, anon, authenticated;
+grant all on {{schema}}.sekai_border_top100 to service_role;
