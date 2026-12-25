@@ -2,7 +2,7 @@
 # 只放現在的進度和還沒做完的事;內容不再是事實時就改,並更新 updated。
 
 name = "sekai-border"
-status = "idle"   # active 進行中 | idle 維運中 | done 完成 | archived 封存
+status = "active"   # active 還有待辦 | done 沒有待辦 | archived 停用
 status_note = "每 5 分鐘抓榜正常，結算後自動清理舊資料"
 updated = 2026-12-26
 todo = [
