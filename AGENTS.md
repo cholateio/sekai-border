@@ -11,7 +11,7 @@ Sekai Archive 的資料層：Cloud Run 上的私有服務，每 5 分鐘由 Clou
 - Language: Node.js >= 22（ESM，無 TypeScript）
 - Runtime: 裸 `node:http` 伺服器（`src/server.js`），只接受 `POST /run`；Cloud Run（私有，Scheduler OIDC）
 - Datastore: Supabase（PostgreSQL 17）—— `sekai_border_events`、`sekai_border_rankings`、
-  相容 view `sekai_border_current_report` / `sekai_border_daily_report`；schema 以 `supabase/migrations/*.sql.tmpl`
+  `sekai_border_series`、`sekai_border_model`、`sekai_border_forecasts`、`sekai_border_top100`、相容 view `sekai_border_current_report` / `sekai_border_daily_report`；schema 以 `supabase/migrations/*.sql.tmpl`
   渲染（`{{schema}}` = public | test）後用 Supabase MCP 或 SQL editor 套用，不走 supabase CLI
 - Deps: `@supabase/supabase-js` 釘 2.118.0、`dotenv`
 - Build/run: `node index.js`（伺服器）、`node index.js --once`（跑一輪）；`.env` 帶
@@ -23,9 +23,11 @@ Sekai Archive 的資料層：Cloud Run 上的私有服務，每 5 分鐘由 Clou
 
 - `index.js` — 進入點：`loadEnv` → `--once` 或 `createServer`
 - `src/` — `validate.js`（上游驗證、去個資）、`state.js`（純函式狀態機）、`constants.js`、`fetch.js`（請求閘門／逾時）、
-  `db.js`（唯一碰 supabase-js）、`finalize.js`、`metadata.js`、`run.js`（單輪編排）、`server.js`、`env.js`、`log.js`、`errors.js`
+  `db.js`（唯一碰 supabase-js）、`finalize.js`、`metadata.js`、`run.js`（單輪編排）、`server.js`、`env.js`、`log.js`、`errors.js`、
+  `forecast/`（榜線預測：序列、推論、訓練）
 - `scripts/` — `backfill.js`（已結束活動回填）、`migrate-legacy.js`（舊表搬一期）、`confirm.js`、`render-sql.js`、
-  `record-fixtures.js`、`capacity.sql`
+  `record-fixtures.js`、`train.js`（訓練）、`backtest.js`（回測）、`series-from-backup.js`（補序列）、
+  `load-raw.js`／`capacity-model.js`／`capacity*.sql`（容量量測）
 - `supabase/migrations/` — `0001_sekai_border.sql.tmpl`（表、觸發器、結算函式、view、RLS/grants）、`0001b_exec_sql`（遷移）、
   `0001c_rollback_export`、`0001d_legacy_freeze`、`0002_forecast`、`0003_purge_main_dup`（階段二主榜，需 `--set purge_event_ids=`，不可重跑）、
   `0005_top100`、各自的 `*_rollback`、`test_only_helpers.sql`（只套 test）

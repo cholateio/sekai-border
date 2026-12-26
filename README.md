@@ -115,9 +115,10 @@ GCP：Cloud Run `sekai-border`（專案 `sekai-archive`，region `asia-east1`，
 | `src/fetch.js` | 上游抓取：單一閘門（請求間隔）、10 秒逾時涵蓋 body、不重試 |
 | `src/db.js` | 唯一碰 supabase-js 的模組 |
 | `src/finalize.js`、`src/metadata.js`、`src/run.js` | 結算掃描、屬性修補、單輪編排 |
+| `src/forecast/` | 榜線預測：每小時序列、推論、訓練 |
 | `src/server.js`、`src/env.js` | `POST /run` 伺服器、環境變數與 JWT 角色檢查 |
-| `scripts/` | `backfill.js`、`migrate-legacy.js`、`render-sql.js`、`record-fixtures.js`、`capacity.sql` |
-| `supabase/migrations/` | schema 模板（0001）、遷移（0001b）、回滾匯出（0001c）、舊表凍結（0001d）、test 專用 helper |
+| `scripts/` | `backfill.js`、`migrate-legacy.js`、`render-sql.js`、`record-fixtures.js`、`train.js`、`backtest.js`、`series-from-backup.js`、`load-raw.js`、`capacity-model.js`、`capacity*.sql` |
+| `supabase/migrations/` | schema 模板（0001）、遷移（0001b）、回滾匯出（0001c）、舊表凍結（0001d）、預測（0002）、主榜快照清理（0003）、前百名快照（0005）、test 專用 helper |
 | `supabase/legacy/` | 舊 view 定義的逐字匯出（相容 view 的對照基準），勿手改，要改就重新匯出 |
 
 ## 上游（hisekai.org）已知事實（2026-10 實測）
