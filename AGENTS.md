@@ -25,12 +25,12 @@ Sekai Archive 的資料層：Cloud Run 上的私有服務，每 5 分鐘由 Clou
 - `src/` — `validate.js`（上游驗證、去個資）、`state.js`（純函式狀態機）、`constants.js`、`fetch.js`（請求閘門／逾時）、
   `db.js`（唯一碰 supabase-js）、`finalize.js`、`metadata.js`、`run.js`（單輪編排）、`server.js`、`env.js`、`log.js`、`errors.js`、
   `forecast/`（榜線預測：序列、推論、訓練）
-- `scripts/` — `backfill.js`（已結束活動回填）、`migrate-legacy.js`（舊表搬一期）、`confirm.js`、`render-sql.js`、
+- `scripts/` — `backfill.js`（已結束活動回填）、`confirm.js`、`render-sql.js`、
   `record-fixtures.js`、`train.js`（訓練）、`backtest.js`（回測）、`series-from-backup.js`（補序列）、
   `load-raw.js`／`capacity-model.js`／`capacity*.sql`（容量量測）
 - `supabase/migrations/` — `0001_sekai_border.sql.tmpl`（表、觸發器、結算函式、view、RLS/grants）、`0001b_exec_sql`（遷移）、
   `0001c_rollback_export`、`0001d_legacy_freeze`、`0002_forecast`、`0003_purge_main_dup`（階段二主榜，需 `--set purge_event_ids=`，不可重跑）、
-  `0005_top100`、`0006_drop_legacy`（拆舊表，只套 public，不可套 test）、各自的 `*_rollback`、`test_only_helpers.sql`（只套 test）
+  `0005_top100`、`0006_drop_legacy`（拆舊表，只套 public，不可套 test）、`0007_drop_legacy_tools`、各自的 `*_rollback`、`test_only_helpers.sql`（只套 test）
 - `supabase/legacy/` — 舊 view 定義逐字匯出（2026-10-16），相容 view 的對照基準
 - `test/` — 單元測試、`test/integration/`（真 DB）、`test/fixtures/`（錄製的上游回應，玩家欄位只留 rank/score）
 - `docs/superpowers/specs/` — spec（權威）
@@ -38,7 +38,7 @@ Sekai Archive 的資料層：Cloud Run 上的私有服務，每 5 分鐘由 Clou
 
 ## Project-specific constraints（禁區與硬規則）
 
-- `node index.js`、`node index.js --once`、`scripts/backfill.js`、`scripts/migrate-legacy.js` 都會打真實 hisekai.org
+- `node index.js`、`node index.js --once`、`scripts/backfill.js` 都會打真實 hisekai.org
   並寫入 `SUPABASE_SCHEMA` 指定的 schema；`public` 就是正式資料。測試與演練一律 `SUPABASE_SCHEMA=test`，
   對 `public` 的執行只在 Task 8 runbook 規定的步驟、由 user 親自跑。
 - `SUPABASE_SERVICE_ROLE_KEY` 只存在於 Cloud Run 環境變數與本機 `.env`（gitignore、mode 600）；不得寫進任何檔案、log、

@@ -1,0 +1,15 @@
+-- supabase/migrations/0007_drop_legacy_tools.sql.tmpl  (public and test)
+-- Migration, export and freeze functions of 0001b/0001c/0001d: their only subject, public.event_rankings, was dropped by 0006.
+-- test.event_rankings and the legacy views stay: schema.test.js compares the compat views with them.
+-- IF EXISTS because 0006 already removed part of them from public and only test has the toggle helper. No CASCADE.
+do $do$
+begin
+    -- DROP TRIGGER IF EXISTS still raises 42P01 when the table itself is missing (public after 0006)
+    if to_regclass('{{schema}}.event_rankings') is not null then
+        drop trigger if exists sekai_border_legacy_freeze on {{schema}}.event_rankings;
+    end if;
+    drop function if exists {{schema}}.sekai_border_test_legacy_freeze(boolean);
+    drop function if exists {{schema}}.sekai_border_legacy_freeze();
+    drop function if exists {{schema}}.sekai_border_export_to_legacy(integer);
+    drop function if exists {{schema}}.sekai_border_exec_migration(integer, timestamptz, timestamptz, integer);
+end $do$;

@@ -1,5 +1,5 @@
 -- supabase/migrations/0006_drop_legacy.sql.tmpl  (data-layer plan Task 8 step 12; public only)
--- Never apply to the test schema: test/integration/migrate.test.js and rollback.test.js use its legacy table, views and functions.
+-- Never apply to the test schema: test/integration/schema.test.js compares the compat views with its legacy table and views.
 -- One-way: after this the pre-2026-10-17 crawler revision can no longer be restored.
 -- No CASCADE and no IF EXISTS on purpose: an unexpected dependent or a missing object must fail the whole block, not be skipped.
 -- Dropping the table also drops its freeze trigger, policy and indexes.

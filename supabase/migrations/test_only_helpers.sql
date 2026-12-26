@@ -55,15 +55,6 @@ do $$ declare f record; begin
     execute format('grant execute on function %s to service_role', f.sig);
   end loop; end $$;
 
--- test-only: toggle the legacy freeze trigger (same CREATE TRIGGER statement as 0001d) so one test exercises it without blocking the others
-create or replace function test.sekai_border_test_legacy_freeze(p_on boolean) returns void language plpgsql security definer set search_path = test as $$
-begin
-    execute 'drop trigger if exists sekai_border_legacy_freeze on test.event_rankings';
-    if p_on then execute 'create trigger sekai_border_legacy_freeze before insert or update or delete or truncate on test.event_rankings for each statement execute function test.sekai_border_legacy_freeze()'; end if;
-end $$;
-revoke all on function test.sekai_border_test_legacy_freeze(boolean) from public, anon, authenticated;
-grant execute on function test.sekai_border_test_legacy_freeze(boolean) to service_role;
-
 -- ---- sub-project 2 (0002) helpers ----
 -- fault injection: when test.fail_series is 'on', inserting into series raises (spec A6: finalize must roll back)
 create or replace function test.sekai_border_test_fail_series() returns trigger language plpgsql as $$

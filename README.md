@@ -64,17 +64,14 @@ npm run test:integration      # 真 Supabase 的 test schema；需要 .env，且
 
 上游回應的錄製檔在 `test/fixtures/`（`npm run record-fixtures` 重錄；玩家欄位只留 rank 與 score）。
 
-## 回填與舊資料遷移
+## 回填
 
 ```bash
 node scripts/backfill.js --from 1 --to 999999        # 已結束活動的最終榜線與屬性；每個 HTTP 請求間隔 ≥ 1 秒，可中斷續跑
-node scripts/migrate-legacy.js --event <id> --cutover <YYYY-MM-DDTHH:M5:00Z> [--candidate-slot <slot>] [--allow-skipped N]
 ```
 
-兩支腳本啟動時都會印出目標 Supabase ref 與 schema，要輸入 `yes` 才繼續（`--yes` 跳過）。
+腳本啟動時會印出目標 Supabase ref 與 schema，要輸入 `yes` 才繼續（`--yes` 跳過）。
 回填只跳過 `finalized_at` 已寫的期；有任何一期 `failed` 或 `deferred` 以非零碼結束。
-遷移把舊表 `event_rankings` 中**一期**的快照搬進新表，單一交易、任一檢查不過整個回滾（SQL 在 `supabase/migrations/0001b_exec_sql.sql.tmpl`）。
-什麼時候跑、帶什麼參數，寫在作者本機的 runbook（不進版控）。public 的舊表已於 2026-12-26 移除，`migrate-legacy.js` 現在只能在 test schema 跑。
 
 預測相關腳本（子專案 2）：
 
@@ -93,9 +90,8 @@ node scripts/capacity-model.js [--yes]                # A1：全量合成輸入�
 GCP：Cloud Run `sekai-border`（專案 `sekai-archive`，region `asia-east1`，min-instances 0）＋ Cloud Scheduler `sekai-border`（`*/5 * * * *`）。
 服務必須 **Require authentication**，Scheduler 用服務帳戶的 OIDC token 呼叫。
 
-部署、切流量、搬舊資料、觀察期、回滾的逐步指令寫在作者本機的 runbook（不進版控）。重點：先 `--no-traffic` 部署候選版本打一次驗收，暫停 Scheduler，
-凍結舊表（`0001d_legacy_freeze`），切流量，再搬舊資料；觀察期至少跨過一次活動更替，回滾用 `sekai_border_export_to_legacy` 把新表的快照補回舊表。
-舊表、兩個舊 view 與回滾匯出函式已由 0006 於 2026-12-26T05:22Z 從 public 移除，不能再退回舊爬蟲。
+部署、切流量、回滾的逐步指令寫在作者本機的 runbook（不進版控）。重點：先 `--no-traffic` 部署候選版本打一次驗收，再切流量。
+舊表、兩個舊 view 與搬遷／回滾函式已由 0006、0007 於 2026-12-26 移除，不能再退回舊爬蟲。
 
 子專案 2 上線紀錄：0002 於 2026-10-17T14:03Z 套用 public，revision `sekai-border-00016-jub` 自 14:14Z 起 100% 流量（回滾點 `sekai-border-00014-cew`＋`0002_rollback.sql.tmpl`）；第 182 期 2026-10-19T13:25Z 以階段一結算並自動重訓。
 
@@ -118,8 +114,8 @@ GCP：Cloud Run `sekai-border`（專案 `sekai-archive`，region `asia-east1`，
 | `src/finalize.js`、`src/metadata.js`、`src/run.js` | 結算掃描、屬性修補、單輪編排 |
 | `src/forecast/` | 榜線預測：每小時序列、推論、訓練 |
 | `src/server.js`、`src/env.js` | `POST /run` 伺服器、環境變數與 JWT 角色檢查 |
-| `scripts/` | `backfill.js`、`migrate-legacy.js`、`render-sql.js`、`record-fixtures.js`、`train.js`、`backtest.js`、`series-from-backup.js`、`load-raw.js`、`capacity-model.js`、`capacity*.sql` |
-| `supabase/migrations/` | schema 模板（0001）、遷移（0001b）、回滾匯出（0001c）、舊表凍結（0001d）、預測（0002）、主榜快照清理（0003）、前百名快照（0005）、拆舊表（0006，只套 public）、test 專用 helper |
+| `scripts/` | `backfill.js`、`render-sql.js`、`record-fixtures.js`、`train.js`、`backtest.js`、`series-from-backup.js`、`load-raw.js`、`capacity-model.js`、`capacity*.sql` |
+| `supabase/migrations/` | schema 模板（0001）、遷移（0001b）、回滾匯出（0001c）、舊表凍結（0001d）、預測（0002）、主榜快照清理（0003）、前百名快照（0005）、拆舊表（0006，只套 public）、拆搬遷函式（0007）、test 專用 helper |
 | `supabase/legacy/` | 舊 view 定義的逐字匯出（相容 view 的對照基準），勿手改，要改就重新匯出 |
 
 ## 上游（hisekai.org）已知事實（2026-10 實測）
