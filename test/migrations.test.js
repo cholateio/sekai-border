@@ -15,3 +15,9 @@ test('migration templates: every dollar quote is a $$ or $tag$ pair (no lone $)'
         assert.deepEqual(Object.entries(tags).filter(([, n]) => n % 2), [], f);
     }
 });
+
+test('0006 drops legacy objects only in public: the schema guard precedes every drop', () => {
+    const text = readFileSync(new URL('../supabase/migrations/0006_drop_legacy.sql.tmpl', import.meta.url), 'utf8');
+    const guard = text.indexOf("if '{{schema}}' <> 'public' or '{{legacy_schema}}' <> 'public' then raise exception");
+    assert.ok(guard > text.indexOf('\nbegin\n') && guard < text.indexOf('    drop '));
+});

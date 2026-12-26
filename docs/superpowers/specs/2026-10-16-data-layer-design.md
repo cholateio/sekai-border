@@ -234,7 +234,7 @@ sekai-border/
 6. **回填歷史**：本機跑 `backfill.js`（深夜；對 hisekai 1 req/s；只處理 `list` 中 `ranking_announce_at + 15 min < now` 的期數；當期由爬蟲自己管，未來期不寫；每期走 S9a 定義的流程，與線上結算共用同一支 RPC）。
 7. **拆網站端 RAG**：sekai-archive 刪 `lib/tools/{definitions,implementations}/knowledge.js`、registry 項、system prompt 相關句、embeddings 程式；部署並確認聊天路由仍能載入（smoke）。
 8. **觀察期**：至少跨過一次活動更替（約 10 天內），確認 new-event 與結算分支在正式環境各跑過一次且 `finalized_at` 已寫。
-9. **拆舊**（觀察期後）：刪 `event_rankings`、舊兩個 view、`documents`、`match_documents`、`vector`；刪舊 Cloud Run revision。跑 S6 驗收。
+9. **拆舊**（觀察期後）：刪 `event_rankings`、舊兩個 view、`documents`、`match_documents`、`vector`；刪舊 Cloud Run revision。跑 S6 驗收。資料庫部分已完成（0006，2026-12-26）。
 10. **收尾**：確認 DB 大小；更新兩個 repo 的 CLAUDE.md 禁區與 PROJECT.toml。
 
 ### 7.1 步驟 5 之後的回滾 runbook（希望永遠用不到）

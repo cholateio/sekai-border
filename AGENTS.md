@@ -30,7 +30,7 @@ Sekai Archive 的資料層：Cloud Run 上的私有服務，每 5 分鐘由 Clou
   `load-raw.js`／`capacity-model.js`／`capacity*.sql`（容量量測）
 - `supabase/migrations/` — `0001_sekai_border.sql.tmpl`（表、觸發器、結算函式、view、RLS/grants）、`0001b_exec_sql`（遷移）、
   `0001c_rollback_export`、`0001d_legacy_freeze`、`0002_forecast`、`0003_purge_main_dup`（階段二主榜，需 `--set purge_event_ids=`，不可重跑）、
-  `0005_top100`、各自的 `*_rollback`、`test_only_helpers.sql`（只套 test）
+  `0005_top100`、`0006_drop_legacy`（拆舊表，只套 public，不可套 test）、各自的 `*_rollback`、`test_only_helpers.sql`（只套 test）
 - `supabase/legacy/` — 舊 view 定義逐字匯出（2026-10-16），相容 view 的對照基準
 - `test/` — 單元測試、`test/integration/`（真 DB）、`test/fixtures/`（錄製的上游回應，玩家欄位只留 rank/score）
 - `docs/superpowers/specs/` — spec（權威）

@@ -1,0 +1,14 @@
+-- supabase/migrations/0006_drop_legacy.sql.tmpl  (data-layer plan Task 8 step 12; public only)
+-- Never apply to the test schema: test/integration/migrate.test.js and rollback.test.js use its legacy table, views and functions.
+-- One-way: after this the pre-2026-10-17 crawler revision can no longer be restored.
+-- No CASCADE and no IF EXISTS on purpose: an unexpected dependent or a missing object must fail the whole block, not be skipped.
+-- Dropping the table also drops its freeze trigger, policy and indexes.
+do $do$
+begin
+    if '{{schema}}' <> 'public' or '{{legacy_schema}}' <> 'public' then raise exception '0006 is public-only (got {{schema}} / {{legacy_schema}})'; end if;
+    drop view {{legacy_schema}}.view_all_ranking_report;
+    drop view {{legacy_schema}}.view_day_ranking_report;
+    drop function {{schema}}.sekai_border_export_to_legacy(integer);
+    drop table {{legacy_schema}}.event_rankings;
+    drop function {{legacy_schema}}.sekai_border_legacy_freeze();
+end $do$;
