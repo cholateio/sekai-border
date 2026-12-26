@@ -2,17 +2,16 @@
 kit = 5                    # schema major; `kit doctor` validates
 visibility = "public"      # public | private — selects the guard tier; `kit audit` verifies against GitHub
 license = "MIT"            # MIT | CC-BY-4.0 | none
-readme_lang = "en"           # en (default) | zh-TW — audit language check
+readme_lang = "zh-TW"        # en (default) | zh-TW — audit language check
 protected = [              # no-touch globs (repo-relative, `*` crosses `/`). PreToolUse hook hard-denies Edit/Write.
   # one entry per line, no inline comments on entry lines — a bash hook parses this block
   "supabase/legacy/",
 ]
 
-# [verify.fast]                          # checks that take seconds; `kit verify` runs them, the Stop gate asks for a fresh run
-# lint = "npm run lint"                  # name = "command", run from the repo root, exit 0 = pass
-# unit = "npm test"                      # `kit verify --suggest` prints a starting point
-# [verify.slow]                          # checks that take minutes; `kit verify --all` and CI
-# e2e = "npx playwright test"
+# test:integration is left out on purpose: it clears the shared test schema on every run
+[verify.fast]
+unit = "npm test"
+
 # [structure]
 # markers = ['<SidebarGroup\b']          # project components that create structure; `kit delta` counts them
 

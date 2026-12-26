@@ -3,8 +3,7 @@
 Sekai Archive 的資料層。每 5 分鐘從 hisekai.org 抓《世界計畫 Project Sekai》台服活動的榜線（前 100 名與分數線），
 存進 Supabase；活動結束後抓最終榜線並把期中曲線壓縮保存，供網站與預測模型使用。所有對 Supabase 的寫入都由這個服務獨占。
 
-設計文件：`docs/superpowers/specs/2026-10-16-data-layer-design.md`（spec，權威來源）、
-`docs/superpowers/plans/2026-10-16-data-layer.md`（實作計畫；Task 8 是正式環境的部署／切換／回滾 runbook）。
+設計文件：`docs/superpowers/specs/2026-10-16-data-layer-design.md`（spec，權威來源）。
 
 ## 資料
 
@@ -23,7 +22,7 @@ Supabase 兩張表、兩個 view（`supabase/migrations/0001_sekai_border.sql.tm
 即時快照必須 30 個齊全；最終榜線 1500 與 2500 可缺（WL 章節與約第 110 期以前的主榜沒有這兩條線），其餘 28 個必備。
 
 保留規則：當期每 5 分鐘一個快照；活動結算時前 1000 名寫成每小時序列（`sekai_border_series`），主榜（chapter 0）同一交易內刪除這些名次的原始快照（階段二 0003）；WL 章節的原始快照仍保留，待 0004。1000 名以後壓縮成「結束前 24 小時每小時一點、更早每 3 小時一點」，再加 `is_final` 列。
-容量實測見 `docs/superpowers/plans/capacity-2026-10.md`（約 13.8 MB／年）。
+容量實測約 13.8 MB／年。
 
 ## 執行
 
@@ -75,7 +74,7 @@ node scripts/migrate-legacy.js --event <id> --cutover <YYYY-MM-DDTHH:M5:00Z> [--
 兩支腳本啟動時都會印出目標 Supabase ref 與 schema，要輸入 `yes` 才繼續（`--yes` 跳過）。
 回填只跳過 `finalized_at` 已寫的期；有任何一期 `failed` 或 `deferred` 以非零碼結束。
 遷移把舊表 `event_rankings` 中**一期**的快照搬進新表，單一交易、任一檢查不過整個回滾（SQL 在 `supabase/migrations/0001b_exec_sql.sql.tmpl`）。
-什麼時候跑、帶什麼參數，見計畫 Task 8。
+什麼時候跑、帶什麼參數，寫在作者本機的 runbook（不進版控）。
 
 預測相關腳本（子專案 2）：
 
@@ -94,8 +93,7 @@ node scripts/capacity-model.js [--yes]                # A1：全量合成輸入�
 GCP：Cloud Run `sekai-border`（專案 `sekai-archive`，region `asia-east1`，min-instances 0）＋ Cloud Scheduler `sekai-border`（`*/5 * * * *`）。
 服務必須 **Require authentication**，Scheduler 用服務帳戶的 OIDC token 呼叫。
 
-部署、切流量、搬舊資料、觀察期、回滾的逐步指令與每步的 Expected，都在
-`docs/superpowers/plans/2026-10-16-data-layer.md` 的 Task 8。重點：先 `--no-traffic` 部署候選版本打一次驗收，暫停 Scheduler，
+部署、切流量、搬舊資料、觀察期、回滾的逐步指令寫在作者本機的 runbook（不進版控）。重點：先 `--no-traffic` 部署候選版本打一次驗收，暫停 Scheduler，
 凍結舊表（`0001d_legacy_freeze`），切流量，再搬舊資料；觀察期至少跨過一次活動更替，回滾用 `sekai_border_export_to_legacy` 把新表的快照補回舊表。
 
 子專案 2 上線紀錄：0002 於 2026-10-17T14:03Z 套用 public，revision `sekai-border-00016-jub` 自 14:14Z 起 100% 流量（回滾點 `sekai-border-00014-cew`＋`0002_rollback.sql.tmpl`）；第 182 期 2026-10-19T13:25Z 以階段一結算並自動重訓。
@@ -121,7 +119,6 @@ GCP：Cloud Run `sekai-border`（專案 `sekai-archive`，region `asia-east1`，
 | `scripts/` | `backfill.js`、`migrate-legacy.js`、`render-sql.js`、`record-fixtures.js`、`capacity.sql` |
 | `supabase/migrations/` | schema 模板（0001）、遷移（0001b）、回滾匯出（0001c）、舊表凍結（0001d）、test 專用 helper |
 | `supabase/legacy/` | 舊 view 定義的逐字匯出（相容 view 的對照基準），勿手改，要改就重新匯出 |
-| `docs/LESSONS.md` | 踩過的坑 |
 
 ## 上游（hisekai.org）已知事實（2026-10 實測）
 

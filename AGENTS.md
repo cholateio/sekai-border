@@ -31,7 +31,8 @@ Sekai Archive 的資料層：Cloud Run 上的私有服務，每 5 分鐘由 Clou
   `0005_top100`、各自的 `*_rollback`、`test_only_helpers.sql`（只套 test）
 - `supabase/legacy/` — 舊 view 定義逐字匯出（2026-10-16），相容 view 的對照基準
 - `test/` — 單元測試、`test/integration/`（真 DB）、`test/fixtures/`（錄製的上游回應，玩家欄位只留 rank/score）
-- `docs/superpowers/specs/`、`docs/superpowers/plans/` — spec（權威）、實作計畫（Task 8 = 正式環境 runbook）、容量實測
+- `docs/superpowers/specs/` — spec（權威）
+- `docs/superpowers/plans/`（只留本機，不進 git）— 實作計畫、容量實測；`2026-10-16-data-layer.md` 的 Task 8 = 正式環境 runbook
 
 ## Project-specific constraints（禁區與硬規則）
 
